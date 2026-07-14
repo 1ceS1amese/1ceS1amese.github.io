@@ -92,7 +92,7 @@ function Prompt({ path }: { path: string }) {
   )
 }
 
-const QUICK_CMDS = ['help', 'ls', 'tree', 'open blog', 'open about', 'open contact']
+const QUICK_CMDS = ['help', 'ls', 'tree', 'open blog', 'open book', 'open about', 'open contact']
 
 // ── Main ──────────────────────────────────────────────────────────────────────
 export default function Terminal() {
@@ -188,7 +188,7 @@ export default function Terminal() {
             <span className="logo-version">v0.1.0</span>
           </span>
           <nav className="titlebar-nav">
-            {([['about', '/about'], ['blog', 'https://blog.1ces1amese.cn/'], ['contact', '/contact']] as [string, string][]).map(
+            {([['about', '/about'], ['blog', 'https://blog.1ces1amese.cn/'], ['book', 'https://docs.1ces1amese.cn/'], ['contact', '/contact']] as [string, string][]).map(
               ([label, route]) => {
                 const isExternal = route.startsWith('http')
                 return (

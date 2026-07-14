@@ -19,6 +19,7 @@ const DESTINATIONS: Record<string, Destination> = {
   members:  { type: 'route',    path: '/members' },    // kept, not displayed
   contact:  { type: 'route',    path: '/contact' },
   blog:     { type: 'external', url: 'https://blog.1ces1amese.cn/' },
+  book:     { type: 'external', url: 'https://docs.1ces1amese.cn/' },
 }
 
 export const commandRegistry: TerminalCommand[] = [
@@ -209,7 +210,7 @@ export function getWelcomeMessage(): CommandResult {
       tips: [
         "type 'help' for available commands.",
         "type 'ls' to explore the virtual filesystem.",
-        "type 'open <name>' to navigate: about, blog, contact.",
+        "type 'open <name>' to navigate: about, blog, book, contact.",
       ],
     },
   }
