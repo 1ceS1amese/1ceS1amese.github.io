@@ -3,38 +3,33 @@ import type { ThemeMode } from '../theme/theme'
 export type TerminalOutputType =
   | 'text'
   | 'error'
-  | 'list'
   | 'system'
   | 'multiline'
-  | 'links'
+  | 'readme'
+  | 'link'
   | 'clear'
 
-export interface ListItem {
-  name: string
-  type: 'file' | 'directory'
-  path: string
-  description?: string
+export interface ReadmePayload {
+  title: string
+  bio: string
+  links: { label: string; text: string; href: string }[]
 }
 
-export interface LinkOutputItem {
-  label: string
+export interface SingleLinkPayload {
+  prefix: string
+  text: string
   href: string
-  description?: string
-  external?: boolean
 }
 
 export interface CommandRecord {
   id: string
   input: string
-  path: string
   outputType: TerminalOutputType
   output: unknown
   status: 'success' | 'error'
 }
 
 export interface CommandContext {
-  currentPath: string
-  setPath: (path: string) => void
   clearHistory: () => void
   setTheme: (theme: ThemeMode) => void
 }
@@ -50,5 +45,5 @@ export interface TerminalCommand {
   aliases?: string[]
   description: string
   usage: string
-  execute: (args: string[], context: CommandContext) => CommandResult | Promise<CommandResult>
+  execute: (args: string[], context: CommandContext, invokedName: string) => CommandResult
 }

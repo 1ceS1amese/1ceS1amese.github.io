@@ -69,7 +69,7 @@ export default function SiteLayout({ children }: SiteLayoutProps) {
   return (
     <div className="site-shell">
       <a href="#main-content" className="skip-link">
-        Skip to content
+        跳至正文
       </a>
 
       <header className="site-header">
@@ -81,27 +81,27 @@ export default function SiteLayout({ children }: SiteLayoutProps) {
             </a>
 
             <div className="header-controls">
-              <nav className="desktop-nav" aria-label="Primary navigation">
+              <nav className="desktop-nav" aria-label="主导航">
                 {NAV_ITEMS.map(renderNavLink)}
               </nav>
 
               <IconButton
                 onClick={() => toggleTheme()}
-                title="Toggle color scheme"
+                title="切换明暗主题"
               >
                 <span className="theme-toggle-moon">
                   <MoonIcon />
-                  <span className="sr-only">Switch to dark theme</span>
+                  <span className="sr-only">切换到深色模式</span>
                 </span>
                 <span className="theme-toggle-sun">
                   <SunIcon />
-                  <span className="sr-only">Switch to light theme</span>
+                  <span className="sr-only">切换到浅色模式</span>
                 </span>
               </IconButton>
 
               <IconButton
                 className="mobile-menu-btn"
-                aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+                aria-label={menuOpen ? '关闭导航菜单' : '打开导航菜单'}
                 aria-expanded={menuOpen}
                 aria-controls="mobile-nav"
                 onClick={() => setMenuOpen((prev) => !prev)}
@@ -112,7 +112,7 @@ export default function SiteLayout({ children }: SiteLayoutProps) {
           </div>
 
           {menuOpen && (
-            <nav id="mobile-nav" className="mobile-nav" aria-label="Mobile navigation">
+            <nav id="mobile-nav" className="mobile-nav" aria-label="移动端导航">
               {NAV_ITEMS.map(renderNavLink)}
             </nav>
           )}
@@ -128,10 +128,7 @@ export default function SiteLayout({ children }: SiteLayoutProps) {
           <span>© {year} {SITE.author}</span>
           <div className="footer-links">
             <a href={SITE.blogUrl} target="_blank" rel="noopener noreferrer" className="footer-link">
-              Blog
-            </a>
-            <a href={SITE.bookUrl} target="_blank" rel="noopener noreferrer" className="footer-link">
-              Book
+              {SITE.blogHost}
             </a>
             <a href={SITE.githubUrl} target="_blank" rel="noopener noreferrer" className="footer-link">
               GitHub

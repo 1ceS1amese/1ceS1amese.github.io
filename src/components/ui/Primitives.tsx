@@ -45,15 +45,6 @@ export function IconButton({
   )
 }
 
-interface BadgeProps {
-  tone?: 'dir' | 'file' | 'neutral'
-  children: ReactNode
-}
-
-export function Badge({ tone = 'neutral', children }: BadgeProps) {
-  return <span className={`ui-badge ui-badge-${tone}`}>{children}</span>
-}
-
 export function Kbd({ children }: { children: ReactNode }) {
   return <kbd className="ui-kbd">{children}</kbd>
 }

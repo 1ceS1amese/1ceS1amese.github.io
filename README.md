@@ -1,13 +1,15 @@
 # >_ 1ceS1amese
 
-A minimalist terminal-style personal hub page built with React, TypeScript, and Vite.
+个人终端风格主页，基于 React、TypeScript 与 Vite 构建。
 
-## Quick Start
+- 博客：[blog.1ces1amese.cn](https://blog.1ces1amese.cn/)
+
+## 本地运行
 
 ```bash
 npm install
-npm run dev    # dev server
-npm run build  # output → dist/
+npm run dev
+npm run build
 ```
 
 ## License
