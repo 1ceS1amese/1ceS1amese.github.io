@@ -11,8 +11,13 @@ import type {
   SingleLinkPayload,
   TerminalOutputType,
 } from '../features/terminal/command-types'
-import { setThemeMode } from '../features/theme/theme'
-import { ChipButton, Kbd, StatusPill } from './ui/Primitives'
+import {
+  getResolvedTheme,
+  setThemeMode,
+  subscribeThemeChange,
+  toggleTheme,
+} from '../features/theme/theme'
+import { ChipButton, IconButton, Kbd, StatusPill } from './ui/Primitives'
 
 let idCounter = 0
 function nextId(): string {
@@ -26,6 +31,23 @@ function makeRecord(
   status: 'success' | 'error' = 'success',
 ): CommandRecord {
   return { id: nextId(), input, outputType, output, status }
+}
+
+function SunIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+    </svg>
+  )
+}
+
+function MoonIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+    </svg>
+  )
 }
 
 function Prompt() {
@@ -118,11 +140,19 @@ export default function Terminal() {
   const [input, setInput] = useState('')
   const [cmdHistory, setCmdHistory] = useState<string[]>([])
   const [cmdHistIdx, setCmdHistIdx] = useState(-1)
+  const [, setThemeTick] = useState(() => getResolvedTheme())
 
   const outputRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
   const suggestion = useMemo(() => getAutocompleteSuggestion(input), [input])
+  const year = new Date().getFullYear()
+
+  useEffect(() => {
+    return subscribeThemeChange(() => {
+      setThemeTick(getResolvedTheme())
+    })
+  }, [])
 
   useEffect(() => {
     const el = outputRef.current
@@ -237,64 +267,94 @@ export default function Terminal() {
   }
 
   return (
-    <section className="terminal-card" aria-label="交互式终端">
-      <div className="terminal-bar">
-        <div className="terminal-bar-left">
+    <div className="fullscreen-shell">
+      <header className="terminal-topbar">
+        <div className="terminal-topbar-left">
+          <a href="./" className="brand-link">
+            <span className="brand-glyph" aria-hidden="true">&gt;_</span>
+            <span>{SITE.name}</span>
+          </a>
+          <span className="topbar-divider" aria-hidden="true">/</span>
           <StatusPill label="shell" />
           <span className="terminal-path-pill">~</span>
         </div>
-        <div className="terminal-bar-actions">
+
+        <div className="terminal-topbar-actions">
           <ChipButton variant="subtle" onClick={() => setHistory([])}>
             清屏
           </ChipButton>
+          <IconButton onClick={() => toggleTheme()} title="切换明暗主题">
+            <span className="theme-toggle-moon">
+              <MoonIcon />
+              <span className="sr-only">切换到深色模式</span>
+            </span>
+            <span className="theme-toggle-sun">
+              <SunIcon />
+              <span className="sr-only">切换到浅色模式</span>
+            </span>
+          </IconButton>
         </div>
-      </div>
+      </header>
 
-      <div
-        className="terminal-output"
+      <main
+        id="main-content"
+        className="terminal-viewport"
         ref={outputRef}
         onClick={handleOutputClick}
+        aria-label="交互式终端"
       >
-        {history.map((record) => (
-          <div key={record.id} className="terminal-entry">
-            {record.input && (
-              <div className="terminal-prompt-line">
-                <Prompt />
-                <span className="prompt-input-text">{record.input}</span>
-              </div>
+        <div className="terminal-stream">
+          {history.map((record) => (
+            <div key={record.id} className="terminal-entry">
+              {record.input && (
+                <div className="terminal-prompt-line">
+                  <Prompt />
+                  <span className="prompt-input-text">{record.input}</span>
+                </div>
+              )}
+              <OutputRenderer record={record} />
+            </div>
+          ))}
+
+          <div className="terminal-active-line">
+            <Prompt />
+            <label htmlFor="terminal-command-input" className="sr-only">
+              终端命令输入
+            </label>
+            <input
+              id="terminal-command-input"
+              ref={inputRef}
+              className="terminal-input"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder="输入命令，如 help..."
+              spellCheck={false}
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              enterKeyHint="send"
+            />
+            {suggestion && suggestion.trim() !== input.trim() && (
+              <button
+                type="button"
+                className="terminal-hint-btn"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setInput(suggestion)
+                  inputRef.current?.focus()
+                }}
+                title="点击或按 Tab 补全"
+              >
+                <span>{suggestion.trim()}</span>
+                <Kbd>Tab</Kbd>
+              </button>
             )}
-            <OutputRenderer record={record} />
           </div>
-        ))}
-
-        <div className="terminal-active-line">
-          <Prompt />
-          <label htmlFor="terminal-command-input" className="sr-only">
-            终端命令输入
-          </label>
-          <input
-            id="terminal-command-input"
-            ref={inputRef}
-            className="terminal-input"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder="输入命令，如 help..."
-            spellCheck={false}
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="off"
-          />
-          {suggestion && suggestion.trim() !== input.trim() && (
-            <span className="terminal-hint-pill" aria-hidden="true">
-              <span>{suggestion.trim()}</span>
-              <Kbd>Tab</Kbd>
-            </span>
-          )}
         </div>
-      </div>
+      </main>
 
-      <div className="terminal-dock">
+      <footer className="terminal-dock">
         <div className="terminal-quickbar" aria-label="快捷命令">
           {QUICK_CMDS.map((cmd) => (
             <ChipButton
@@ -309,18 +369,21 @@ export default function Terminal() {
           ))}
         </div>
 
-        <div className="terminal-shortcuts" aria-hidden="true">
-          <span className="shortcut-item">
-            <Kbd>Tab</Kbd> 补全
-          </span>
-          <span className="shortcut-item">
-            <Kbd>↑↓</Kbd> 历史
-          </span>
-          <span className="shortcut-item">
-            <Kbd>Ctrl+L</Kbd> 清屏
-          </span>
+        <div className="terminal-dock-meta">
+          <div className="terminal-shortcuts" aria-hidden="true">
+            <span className="shortcut-item">
+              <Kbd>Tab</Kbd> 补全
+            </span>
+            <span className="shortcut-item">
+              <Kbd>↑↓</Kbd> 历史
+            </span>
+            <span className="shortcut-item">
+              <Kbd>Ctrl+L</Kbd> 清屏
+            </span>
+          </div>
+          <span className="dock-copyright">© {year} {SITE.author}</span>
         </div>
-      </div>
-    </section>
+      </footer>
+    </div>
   )
 }
