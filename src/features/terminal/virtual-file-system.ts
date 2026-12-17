@@ -1,8 +1,9 @@
-export type VirtualNode = {
+import { SITE } from '../../config/site'
+
+export interface VirtualNode {
   name: string
   type: 'file' | 'directory'
   path: string
-  route?: string
   description?: string
   content?: string
   children?: VirtualNode[]
@@ -15,20 +16,19 @@ export const virtualFileSystem: VirtualNode = {
   description: '主目录',
   children: [
     {
-      name: 'about.md',
+      name: 'README.md',
       type: 'file',
-      path: '~/about.md',
-      route: '/about',
-      description: '关于我',
-      content: `# About
+      path: '~/README.md',
+      description: '个人简介',
+      content: `# ${SITE.name}
 
-Hi, I'm 1ceS1amese.
+${SITE.bio}
 
-Software Engineering student.
-Interested in AI, cryptography, and network security.
-SU member.
+Blog   : ${SITE.blogUrl}
+Book   : ${SITE.bookUrl}
+GitHub : ${SITE.githubUrl}
 
-type 'open about' for the full page.`,
+Type 'open blog' or 'open book' to visit.`,
     },
     {
       name: 'blog',
@@ -43,72 +43,41 @@ type 'open about' for the full page.`,
           description: '博客入口',
           content: `# Blog
 
-Personal writing on dev, tools, and ideas.
+Personal writing on software engineering, security, and tools.
+URL: ${SITE.blogUrl}
 
-type 'open blog' to visit.`,
+Type 'open blog' to visit.`,
         },
       ],
     },
     {
-      name: 'projects',
+      name: 'book',
       type: 'directory',
-      path: '~/projects',
-      route: '/projects',
-      description: '项目展示',
-      children: [
-        {
-          name: 'terminal-site.md',
-          type: 'file',
-          path: '~/projects/terminal-site.md',
-          description: '本站',
-          content: `# terminal-site
-
-This site.
-
-Stack : React + TypeScript + Ant Design + Vite
-Style : Illustration / brutalist flat
-Status: live`,
-        },
-      ],
-    },
-    {
-      name: 'notes',
-      type: 'directory',
-      path: '~/notes',
-      description: '个人笔记',
+      path: '~/book',
+      description: '个人笔记与文档库',
       children: [
         {
           name: 'README.md',
           type: 'file',
-          path: '~/notes/README.md',
-          description: '笔记库',
-          content: `# Notes
+          path: '~/book/README.md',
+          description: '笔记库入口',
+          content: `# Book
 
-A collection of notes on various topics.
+A structured collection of study notes and handbooks.
+URL: ${SITE.bookUrl}
 
-type 'open notes' to visit.`,
+Type 'open book' to visit.`,
         },
       ],
-    },
-    {
-      name: 'contact.md',
-      type: 'file',
-      path: '~/contact.md',
-      route: '/contact',
-      description: '联系方式',
-      content: `# Contact
-
-Email  : 279113044@qq.com
-GitHub : github.com/1ceS1amese`,
     },
   ],
 }
 
 export function getNodeByPath(path: string): VirtualNode | null {
-  const normalized = path.replace(/\/$/, '')
+  const normalized = path === '~' ? '~' : path.replace(/\/+$/, '')
   if (normalized === '~') return virtualFileSystem
   if (!normalized.startsWith('~/')) return null
-  const parts = normalized.slice(2).split('/')
+  const parts = normalized.slice(2).split('/').filter(Boolean)
   let current: VirtualNode = virtualFileSystem
   for (const part of parts) {
     const child = current.children?.find((c) => c.name === part)
@@ -125,13 +94,27 @@ export function listDirectory(path: string): VirtualNode[] {
 }
 
 export function resolvePath(current: string, target: string): string {
-  if (target === '~' || target === '') return '~'
-  if (target === '..') {
-    if (current === '~') return '~'
-    const parts = current.split('/')
-    parts.pop()
-    return parts.join('/') || '~'
+  const trimmed = target.trim()
+  if (!trimmed || trimmed === '~') return '~'
+
+  const baseParts = trimmed.startsWith('~/')
+    ? []
+    : current === '~'
+      ? []
+      : current.slice(2).split('/').filter(Boolean)
+
+  const segments = (trimmed.startsWith('~/') ? trimmed.slice(2) : trimmed)
+    .split('/')
+    .filter(Boolean)
+
+  for (const seg of segments) {
+    if (seg === '.') continue
+    if (seg === '..') {
+      baseParts.pop()
+    } else {
+      baseParts.push(seg)
+    }
   }
-  if (target.startsWith('~/')) return target
-  return `${current}/${target}`
+
+  return baseParts.length === 0 ? '~' : `~/${baseParts.join('/')}`
 }

@@ -1,53 +1,111 @@
-import { useEffect, useRef, useState, useCallback } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Tooltip } from 'antd'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { SITE } from '../config/site'
 import { parseCommand } from '../features/terminal/command-parser'
-import { findCommand, getWelcomeMessage } from '../features/terminal/command-registry'
-import type { CommandRecord, ListItem, TerminalOutputType } from '../features/terminal/command-types'
+import {
+  findCommand,
+  getAutocompleteSuggestion,
+} from '../features/terminal/command-registry'
+import type {
+  CommandRecord,
+  LinkOutputItem,
+  ListItem,
+  TerminalOutputType,
+} from '../features/terminal/command-types'
+import { setThemeMode } from '../features/theme/theme'
+import { Badge, ChipButton, Kbd, StatusPill } from './ui/Primitives'
 
 let idCounter = 0
-function nextId() { return String(++idCounter) }
+function nextId(): string {
+  return String(++idCounter)
+}
 
 function makeRecord(
   input: string,
+  path: string,
   outputType: TerminalOutputType,
   output: unknown,
   status: 'success' | 'error' = 'success',
 ): CommandRecord {
-  return { id: nextId(), input, outputType, output, status }
+  return { id: nextId(), input, path, outputType, output, status }
 }
 
-// ── Output renderer ───────────────────────────────────────────────────────────
-function OutputRenderer({ record }: { record: CommandRecord }) {
+function Prompt({ path }: { path: string }) {
+  return (
+    <span className="input-prompt">
+      <span className="prompt-host">{SITE.name}</span>
+      <span className="prompt-sep">:</span>
+      <span className="prompt-path">{path}</span>
+      <span className="prompt-dollar">$</span>
+    </span>
+  )
+}
+
+interface OutputRendererProps {
+  record: CommandRecord
+  onRunCommand: (cmd: string) => void
+}
+
+function OutputRenderer({ record, onRunCommand }: OutputRendererProps) {
   const { outputType, output } = record
 
   if (outputType === 'error') {
     return <div className="output-error">{String(output)}</div>
   }
+
   if (outputType === 'system') {
     if (!output) return null
     return <div className="output-system">{String(output)}</div>
   }
+
   if (outputType === 'list') {
     const items = output as ListItem[]
     return (
       <div className="ls-grid">
+        {items.map((item) => {
+          const isDir = item.type === 'directory'
+          const actionCmd = isDir ? `cd ${item.name}` : `cat ${item.name}`
+          return (
+            <div key={item.path} className="ls-item">
+              <Badge tone={isDir ? 'dir' : 'file'}>{isDir ? 'dir' : 'file'}</Badge>
+              <button
+                type="button"
+                className={`ls-btn ${isDir ? 'ls-name-dir' : 'ls-name-file'}`}
+                onClick={() => onRunCommand(actionCmd)}
+                title={actionCmd}
+              >
+                {item.name}
+                {isDir ? '/' : ''}
+              </button>
+              {item.description && <span className="ls-desc">{item.description}</span>}
+            </div>
+          )
+        })}
+      </div>
+    )
+  }
+
+  if (outputType === 'links') {
+    const items = output as LinkOutputItem[]
+    return (
+      <div className="help-table">
         {items.map((item) => (
-          <div key={item.name} className="ls-item">
-            <span className={`ls-type-badge ${item.type === 'directory' ? 'ls-type-dir' : 'ls-type-file'}`}>
-              {item.type === 'directory' ? 'dir' : 'file'}
-            </span>
-            <Tooltip title={item.description ?? ''} placement="right" arrow={false}>
-              <span className={item.type === 'directory' ? 'ls-name-dir' : 'ls-name-file'}>
-                {item.name}{item.type === 'directory' ? '/' : ''}
-              </span>
-            </Tooltip>
-            {item.description && <span className="ls-desc">{item.description}</span>}
+          <div key={item.label} className="help-row">
+            <a
+              href={item.href}
+              target={item.external ? '_blank' : undefined}
+              rel={item.external ? 'noopener noreferrer' : undefined}
+              className="inline-accent-link help-cmd"
+            >
+              {item.label}
+              {item.external && <span aria-hidden="true">↗</span>}
+            </a>
+            <span className="help-desc">{item.description ?? item.href}</span>
           </div>
         ))}
       </div>
     )
   }
+
   if (outputType === 'multiline') {
     const rows = output as { cmd: string; desc: string }[]
     return (
@@ -61,175 +119,209 @@ function OutputRenderer({ record }: { record: CommandRecord }) {
       </div>
     )
   }
-  if (outputType === 'welcome') {
-    const data = output as { banner: string[]; subtitle: string; tips: string[] }
-    return (
-      <div>
-        <pre className="welcome-banner">{data.banner.join('\n')}</pre>
-        <div className="welcome-subtitle">{data.subtitle}</div>
-        <div className="welcome-tips">
-          {data.tips.map((tip, i) => (
-            <div key={i} className="welcome-tip">{tip}</div>
-          ))}
-        </div>
-      </div>
-    )
-  }
+
   return <div className="output-text">{String(output)}</div>
 }
 
-// ── Prompt ────────────────────────────────────────────────────────────────────
-function Prompt({ path }: { path: string }) {
-  return (
-    <span className="input-prompt">
-      <span className="prompt-user">user</span>
-      <span className="prompt-at">@</span>
-      <span className="prompt-host">1ceS1amese</span>
-      <span className="prompt-sep">:</span>
-      <span className="prompt-path">{path}</span>
-      <span className="prompt-dollar">$</span>
-    </span>
-  )
-}
+const QUICK_CMDS = [
+  'help',
+  'ls',
+  'tree',
+  'cat README.md',
+  'links',
+  'open blog',
+  'open book',
+]
 
-const QUICK_CMDS = ['help', 'ls', 'tree', 'open blog', 'open book', 'open about', 'open contact']
-
-// ── Main ──────────────────────────────────────────────────────────────────────
 export default function Terminal() {
-  const navigate = useNavigate()
-
-  const welcome = getWelcomeMessage()
-  const [history, setHistory] = useState<CommandRecord[]>([
-    makeRecord('', welcome.type as TerminalOutputType, welcome.content),
-  ])
+  const [history, setHistory] = useState<CommandRecord[]>([])
   const [currentPath, setCurrentPath] = useState('~')
   const [input, setInput] = useState('')
   const [cmdHistory, setCmdHistory] = useState<string[]>([])
   const [cmdHistIdx, setCmdHistIdx] = useState(-1)
 
   const outputRef = useRef<HTMLDivElement>(null)
-  const inputRef  = useRef<HTMLInputElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  const suggestion = useMemo(
+    () => getAutocompleteSuggestion(input, currentPath),
+    [input, currentPath],
+  )
 
   useEffect(() => {
-    outputRef.current?.scrollTo({ top: outputRef.current.scrollHeight, behavior: 'smooth' })
+    const el = outputRef.current
+    if (!el) return
+    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
   }, [history])
 
-  useEffect(() => { inputRef.current?.focus() }, [])
-
-  const appendRecord = useCallback((r: CommandRecord) => {
-    setHistory((prev) => [...prev, r])
+  useEffect(() => {
+    inputRef.current?.focus()
   }, [])
 
-  const executeInput = useCallback(async (raw: string) => {
-    const trimmed = raw.trim()
-    if (!trimmed) return
-
-    setCmdHistory((prev) => [trimmed, ...prev.slice(0, 99)])
-    setCmdHistIdx(-1)
-
-    const parsed  = parseCommand(trimmed)
-    const command = findCommand(parsed.name)
-
-    if (!command) {
-      appendRecord(makeRecord(trimmed, 'error',
-        `command not found: ${parsed.name}. Type 'help' for available commands.`, 'error'))
-      return
+  // Global shortcut: press '/' outside input to focus terminal
+  useEffect(() => {
+    const handleGlobalKey = (e: KeyboardEvent) => {
+      if (e.key === '/' && document.activeElement !== inputRef.current) {
+        const tag = (document.activeElement as HTMLElement | null)?.tagName
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA') {
+          e.preventDefault()
+          inputRef.current?.focus()
+        }
+      }
     }
+    window.addEventListener('keydown', handleGlobalKey)
+    return () => window.removeEventListener('keydown', handleGlobalKey)
+  }, [])
 
-    const context = {
-      currentPath,
-      setPath:      setCurrentPath,
-      clearHistory: () => setHistory([]),
-      navigate:     (url: string) => navigate(url),
-      setTheme:     () => {},
-    }
+  const appendRecord = useCallback((record: CommandRecord) => {
+    setHistory((prev) => [...prev, record])
+  }, [])
 
-    const result = await command.execute(parsed.args, context)
-    appendRecord(makeRecord(trimmed, result.type as TerminalOutputType, result.content, result.status ?? 'success'))
-  }, [currentPath, navigate, appendRecord])
+  const executeInput = useCallback(
+    async (raw: string) => {
+      const trimmed = raw.trim()
+      if (!trimmed) return
+
+      const pathAtExecution = currentPath
+      setCmdHistory((prev) => [trimmed, ...prev.slice(0, 99)])
+      setCmdHistIdx(-1)
+
+      const parsed = parseCommand(trimmed)
+      const command = findCommand(parsed.name)
+
+      if (!command) {
+        appendRecord(
+          makeRecord(
+            trimmed,
+            pathAtExecution,
+            'error',
+            `command not found: ${parsed.name}. Type 'help' for available commands.`,
+            'error',
+          ),
+        )
+        return
+      }
+
+      const context = {
+        currentPath: pathAtExecution,
+        setPath: setCurrentPath,
+        clearHistory: () => setHistory([]),
+        setTheme: (mode: 'light' | 'dark' | 'system') => {
+          setThemeMode(mode)
+        },
+      }
+
+      const result = await command.execute(parsed.args, context)
+      if (result.type === 'clear') return
+
+      appendRecord(
+        makeRecord(
+          trimmed,
+          pathAtExecution,
+          result.type,
+          result.content,
+          result.status ?? 'success',
+        ),
+      )
+    },
+    [currentPath, appendRecord],
+  )
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.key === 'Enter') {
-      const val = input; setInput(''); executeInput(val); return
+      const val = input
+      setInput('')
+      void executeInput(val)
+      return
+    }
+    if (e.key === 'l' && e.ctrlKey) {
+      e.preventDefault()
+      setHistory([])
+      return
+    }
+    if (e.key === 'Escape') {
+      setInput('')
+      setCmdHistIdx(-1)
+      return
     }
     if (e.key === 'ArrowUp') {
       e.preventDefault()
+      if (cmdHistory.length === 0) return
       const next = Math.min(cmdHistIdx + 1, cmdHistory.length - 1)
-      setCmdHistIdx(next); setInput(cmdHistory[next] ?? ''); return
+      setCmdHistIdx(next)
+      setInput(cmdHistory[next] ?? '')
+      return
     }
     if (e.key === 'ArrowDown') {
       e.preventDefault()
       const next = Math.max(cmdHistIdx - 1, -1)
-      setCmdHistIdx(next); setInput(next === -1 ? '' : (cmdHistory[next] ?? '')); return
+      setCmdHistIdx(next)
+      setInput(next === -1 ? '' : (cmdHistory[next] ?? ''))
+      return
     }
     if (e.key === 'Tab') {
       e.preventDefault()
-      const cands = ['help', 'ls', 'cd', 'pwd', 'cat', 'open', 'clear', 'tree', 'whoami', 'echo']
-      const match = cands.find((c) => c.startsWith(input.toLowerCase()))
-      if (match) setInput(match + ' ')
+      if (suggestion) setInput(suggestion)
     }
   }
 
+  function handleOutputClick() {
+    const selection = window.getSelection()
+    if (selection && selection.toString().length > 0) return
+    inputRef.current?.focus()
+  }
+
   return (
-    <div className="terminal-bg" onClick={() => inputRef.current?.focus()}>
-      {/* ── Terminal Window Card ── */}
-      <div className="terminal-window" onClick={(e) => e.stopPropagation()}>
-
-        {/* Title Bar */}
-        <div className="terminal-titlebar">
-          <div className="titlebar-dots">
-            <div className="titlebar-dot dot-red" />
-            <div className="titlebar-dot dot-yellow" />
-            <div className="titlebar-dot dot-green" />
-          </div>
-          <span className="titlebar-logo">
-            <span className="logo-cursor">&gt;_</span>
-            <span className="logo-name">1ceS1amese</span>
-            <span className="logo-version">v0.1.0</span>
+    <section className="terminal-card" aria-label="Interactive terminal">
+      <div className="terminal-bar">
+        <div className="terminal-bar-left">
+          <StatusPill label="shell" />
+          <span className="terminal-path-pill" aria-live="polite">
+            {currentPath}
           </span>
-          <nav className="titlebar-nav">
-            {([['about', '/about'], ['blog', 'https://blog.1ces1amese.cn/'], ['book', 'https://docs.1ces1amese.cn/'], ['contact', '/contact']] as [string, string][]).map(
-              ([label, route]) => {
-                const isExternal = route.startsWith('http')
-                return (
-                  <button key={label} className="titlebar-nav-btn"
-                    onClick={() => isExternal ? window.open(route, '_blank', 'noopener,noreferrer') : navigate(route)}>
-                    {label}
-                  </button>
-                )
-              }
+        </div>
+        <div className="terminal-bar-actions">
+          {currentPath !== '~' && (
+            <ChipButton variant="subtle" onClick={() => void executeInput('cd ~')}>
+              cd ~
+            </ChipButton>
+          )}
+          <ChipButton variant="subtle" onClick={() => setHistory([])}>
+            clear
+          </ChipButton>
+        </div>
+      </div>
+
+      <div
+        className="terminal-output"
+        ref={outputRef}
+        onClick={handleOutputClick}
+      >
+        {history.map((record) => (
+          <div key={record.id} className="terminal-entry">
+            {record.input && (
+              <div className="terminal-prompt-line">
+                <Prompt path={record.path} />
+                <span className="prompt-input-text">{record.input}</span>
+              </div>
             )}
-          </nav>
-        </div>
+            <OutputRenderer
+              record={record}
+              onRunCommand={(cmd) => {
+                void executeInput(cmd)
+                inputRef.current?.focus()
+              }}
+            />
+          </div>
+        ))}
 
-        {/* Output */}
-        <div className="terminal-output" ref={outputRef}>
-          {history.map((record) => (
-            <div key={record.id} className="terminal-entry">
-              {record.input && (
-                <div className="terminal-prompt-line">
-                  <Prompt path={currentPath} />
-                  <span className="prompt-input-text">{record.input}</span>
-                </div>
-              )}
-              <OutputRenderer record={record} />
-            </div>
-          ))}
-          <div style={{ height: 6 }} />
-        </div>
-
-        {/* Quick Commands */}
-        <div className="terminal-quickbar">
-          {QUICK_CMDS.map((cmd) => (
-            <button key={cmd} className="quick-tag"
-              onClick={() => executeInput(cmd)}>{cmd}</button>
-          ))}
-        </div>
-
-        {/* Input */}
-        <div className="terminal-input-area">
+        <div className="terminal-active-line">
           <Prompt path={currentPath} />
+          <label htmlFor="terminal-command-input" className="sr-only">
+            Terminal command input
+          </label>
           <input
+            id="terminal-command-input"
             ref={inputRef}
             className="terminal-input"
             value={input}
@@ -241,8 +333,42 @@ export default function Terminal() {
             autoCorrect="off"
             autoCapitalize="off"
           />
+          {suggestion && suggestion.trim() !== input.trim() && (
+            <span className="terminal-hint-pill" aria-hidden="true">
+              <span>{suggestion.trim()}</span>
+              <Kbd>Tab</Kbd>
+            </span>
+          )}
         </div>
       </div>
-    </div>
+
+      <div className="terminal-dock">
+        <div className="terminal-quickbar" aria-label="Quick commands">
+          {QUICK_CMDS.map((cmd) => (
+            <ChipButton
+              key={cmd}
+              onClick={() => {
+                void executeInput(cmd)
+                inputRef.current?.focus()
+              }}
+            >
+              {cmd}
+            </ChipButton>
+          ))}
+        </div>
+
+        <div className="terminal-shortcuts" aria-hidden="true">
+          <span className="shortcut-item">
+            <Kbd>Tab</Kbd> complete
+          </span>
+          <span className="shortcut-item">
+            <Kbd>↑↓</Kbd> history
+          </span>
+          <span className="shortcut-item">
+            <Kbd>Ctrl+L</Kbd> clear
+          </span>
+        </div>
+      </div>
+    </section>
   )
 }

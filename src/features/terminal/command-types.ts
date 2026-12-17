@@ -1,40 +1,51 @@
-// 命令输出类型
-export type TerminalOutputType = 'text' | 'error' | 'list' | 'system' | 'welcome' | 'multiline'
+import type { ThemeMode } from '../theme/theme'
 
-// 列表项（ls 命令输出）
-export type ListItem = {
+export type TerminalOutputType =
+  | 'text'
+  | 'error'
+  | 'list'
+  | 'system'
+  | 'multiline'
+  | 'links'
+  | 'clear'
+
+export interface ListItem {
   name: string
   type: 'file' | 'directory'
+  path: string
   description?: string
 }
 
-// 命令历史记录
-export type CommandRecord = {
+export interface LinkOutputItem {
+  label: string
+  href: string
+  description?: string
+  external?: boolean
+}
+
+export interface CommandRecord {
   id: string
   input: string
+  path: string
   outputType: TerminalOutputType
   output: unknown
   status: 'success' | 'error'
 }
 
-// 命令执行上下文
-export type CommandContext = {
+export interface CommandContext {
   currentPath: string
   setPath: (path: string) => void
   clearHistory: () => void
-  navigate: (url: string) => void
-  setTheme: (theme: string) => void
+  setTheme: (theme: ThemeMode) => void
 }
 
-// 命令执行结果
-export type CommandResult = {
+export interface CommandResult {
   type: TerminalOutputType
   content: unknown
   status?: 'success' | 'error'
 }
 
-// 命令定义
-export type TerminalCommand = {
+export interface TerminalCommand {
   name: string
   aliases?: string[]
   description: string
